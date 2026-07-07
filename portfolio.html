@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>P.R. THIRUMOORTHI // ACCESS TERMINAL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#050908;
+    --bg2:#0b1613;
+    --panel:#0e1a17;
+    --matrix:#00ff9d;
+    --matrix-dim:#0a5c42;
+    --electric:#2fd8ff;
+    --amber:#ffb020;
+    --text:#d9f5e9;
+    --dim:#4f7166;
+    --line:#123028;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'JetBrains Mono',monospace;
+    overflow-x:hidden;
+    width:100%;
+  }
+  ::selection{background:var(--matrix);color:#050908;}
+  ::-webkit-scrollbar{width:6px;}
+  ::-webkit-scrollbar-track{background:var(--bg);}
+  ::-webkit-scrollbar-thumb{background:var(--matrix-dim);}
+
+  h1,h2,h3,.mono-display{font-family:'Share Tech Mono',monospace;letter-spacing:.03em;}
+
+  /* ===== BACKGROUND CANVAS ===== */
+  #bg-canvas{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    z-index:0;
+    background:radial-gradient(ellipse at 50% 0%,#0d1c17 0%,var(--bg) 70%);
+  }
+  .scan-overlay{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(0,255,157,0.025) 0px,
+      rgba(0,255,157,0.025) 1px,
+      transparent 2px,
+      transparent 3px
+    );
+    mix-blend-mode:screen;
+  }
+  .vignette{
+    position:fixed; inset:0; z-index:1; pointer-events:none;
+    box-shadow: inset 0 0 18vw 4vw rgba(0,0,0,0.75);
+  }
+
+  /* ===== GATE / TAP TO ENTER ===== */
+  #gate{
+    position:fixed; inset:0; z-index:50;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:var(--bg);
+    transition:opacity .9s ease, visibility .9s ease;
+    padding:24px;
+    text-align:center;
+  }
+  #gate.hidden{opacity:0; visibility:hidden; pointer-events:none;}
+  .boot-log{
+    font-size:.72rem;
+    color:var(--matrix-dim);
+    line-height:1.7;
+    min-height:180px;
+    text-align:left;
+    max-width:340px;
+    margin-bottom:26px;
+  }
+  .boot-log span{color:var(--matrix);}
+  .boot-cursor{display:inline-block;width:7px;height:12px;background:var(--matrix);animation:blink 1s steps(1) infinite;vertical-align:middle;}
+  @keyframes blink{50%{opacity:0;}}
+
+  .gate-title{
+    font-size:1.5rem;
+    color:var(--matrix);
+    text-shadow:0 0 12px rgba(0,255,157,.6);
+    margin-bottom:6px;
+    opacity:0;
+  }
+  .gate-sub{
+    font-size:.68rem;
+    color:var(--dim);
+    letter-spacing:.25em;
+    margin-bottom:34px;
+    opacity:0;
+  }
+  .show-in{animation:fadeIn .8s ease forwards;}
+  @keyframes fadeIn{to{opacity:1;}}
+
+  #enter-btn{
+    position:relative;
+    font-family:'Share Tech Mono',monospace;
+    font-size:.95rem;
+    letter-spacing:.2em;
+    color:var(--bg);
+    background:var(--matrix);
+    border:none;
+    padding:16px 34px;
+    cursor:pointer;
+    clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);
+    box-shadow:0 0 25px rgba(0,255,157,.5), 0 0 60px rgba(0,255,157,.15);
+    opacity:0;
+    transform:translateY(10px);
+    transition:transform .2s ease, box-shadow .2s ease;
+  }
+  #enter-btn.ready{animation:fadeIn .6s ease forwards, pulse 2.2s ease-in-out 1s infinite;}
+  #enter-btn:active{transform:scale(.96);}
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 25px rgba(0,255,157,.5),0 0 60px rgba(0,255,157,.15);}
+    50%{box-shadow:0 0 40px rgba(0,255,157,.85),0 0 90px rgba(0,255,157,.3);}
+  }
+  .gate-hint{margin-top:16px;font-size:.62rem;color:var(--dim);letter-spacing:.15em;opacity:0;}
+
+  .glitch-flash{
+    position:fixed; inset:0; z-index:60; background:var(--matrix);
+    opacity:0; pointer-events:none;
+  }
+  .glitching #enter-btn, .glitching .boot-log, .glitching .gate-title, .glitching .gate-sub, .glitching .gate-hint{
+    animation:none;
+  }
+
+  /* ===== MAIN CONTENT ===== */
+  #main{
+    position:relative; z-index:2;
+    max-width:640px;
+    margin:0 auto;
+    padding:26px 18px 80px;
+    perspective:1200px;
+  }
+  .topbar{
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:.62rem; color:var(--dim); letter-spacing:.15em;
+    padding-bottom:14px; border-bottom:1px solid var(--line);
+    margin-bottom:28px;
+  }
+  .topbar .live::before{
+    content:''; display:inline-block; width:6px; height:6px; border-radius:50%;
+    background:var(--matrix); margin-right:6px; box-shadow:0 0 8px var(--matrix);
+    animation:blink 1.4s ease-in-out infinite;
+  }
+
+  .card{
+    background:linear-gradient(180deg,var(--panel),#081310);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:22px 20px;
+    margin-bottom:22px;
+    position:relative;
+    overflow:hidden;
+    opacity:0;
+    transform:rotateY(-14deg) translateX(-40px) translateZ(-40px);
+    transition:opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1);
+    transform-style:preserve-3d;
+  }
+  .card.in-view{opacity:1; transform:rotateY(0) translateX(0) translateZ(0);}
+  .card::before{
+    content:''; position:absolute; top:0; left:0; width:100%; height:2px;
+    background:linear-gradient(90deg,transparent,var(--matrix),transparent);
+    opacity:.6;
+  }
+  .card .tag{
+    position:absolute; top:10px; right:14px;
+    font-size:.58rem; color:var(--matrix-dim); letter-spacing:.15em;
+  }
+  .card h2{
+    font-size:.92rem; color:var(--matrix); letter-spacing:.12em;
+    margin-bottom:16px; display:flex; align-items:center; gap:8px;
+  }
+  .card h2::before{content:'>'; color:var(--electric);}
+
+  /* Profile card */
+  .id-card{padding:26px 20px 22px;}
+  .id-top{display:flex; gap:16px; align-items:center; margin-bottom:18px;}
+  .avatar{
+    width:78px; height:78px; flex:0 0 78px;
+    border-radius:6px;
+    background:radial-gradient(circle at 35% 30%,#123a2e,#050b09 75%);
+    border:1px solid var(--matrix-dim);
+    position:relative; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .avatar svg{width:52%;height:52%;opacity:.9;filter:drop-shadow(0 0 6px rgba(0,255,157,.5));}
+  .avatar::after{
+    content:''; position:absolute; left:0; right:0; height:2px;
+    background:rgba(0,255,157,.55); top:0;
+    animation:avatarScan 2.6s linear infinite;
+    box-shadow:0 0 8px rgba(0,255,157,.7);
+  }
+  @keyframes avatarScan{0%{top:0;}100%{top:100%;}}
+  .id-name{font-size:1.18rem; color:var(--text); letter-spacing:.04em; line-height:1.3;}
+  .id-role{font-size:.68rem; color:var(--electric); letter-spacing:.1em; margin-top:4px;}
+  .id-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:10px 14px;
+    font-size:.72rem; border-top:1px dashed var(--line); padding-top:14px;
+  }
+  .id-grid div span{display:block; color:var(--dim); font-size:.6rem; letter-spacing:.12em; margin-bottom:2px;}
+
+  .about-text{font-size:.82rem; line-height:1.75; color:#c8ece0;}
+  .about-text .k{color:var(--amber);}
+
+  /* Education */
+  .edu-list{list-style:none; margin-bottom:18px;}
+  .edu-list li{font-size:.78rem; color:#c8ece0; padding:5px 0 5px 16px; position:relative;}
+  .edu-list li::before{content:'▹'; position:absolute; left:0; color:var(--electric);}
+  .subtags{display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 4px 16px;}
+  .subtags span{
+    font-size:.64rem; border:1px solid var(--matrix-dim); color:var(--matrix);
+    padding:3px 9px; border-radius:2px; letter-spacing:.05em;
+  }
+
+  .mark-row{margin-bottom:14px;}
+  .mark-label{display:flex; justify-content:space-between; font-size:.68rem; color:var(--dim); letter-spacing:.08em; margin-bottom:5px;}
+  .mark-label b{color:var(--text); font-weight:400;}
+  .mark-bar{height:8px; background:#081410; border:1px solid var(--line); position:relative; overflow:hidden;}
+  .mark-fill{
+    height:100%; width:0%;
+    background:linear-gradient(90deg,var(--matrix-dim),var(--matrix));
+    box-shadow:0 0 10px rgba(0,255,157,.5);
+    transition:width 1.4s cubic-bezier(.2,.8,.2,1);
+    position:relative;
+  }
+  .mark-fill::after{
+    content:''; position:absolute; inset:0;
+    background:repeating-linear-gradient(90deg,rgba(255,255,255,.15) 0 2px,transparent 2px 6px);
+  }
+
+  /* Skills */
+  .skill-grid{display:flex; flex-wrap:wrap; gap:10px;}
+  .skill-chip{
+    font-size:.72rem; padding:8px 12px; border:1px solid var(--line);
+    background:#081410; color:#c8ece0; border-radius:3px;
+    display:flex; align-items:center; gap:7px;
+  }
+  .skill-chip::before{content:'⚡'; color:var(--amber); font-size:.7rem;}
+
+  .lang-row{display:flex; gap:26px;}
+  .lang-item{font-size:.78rem;}
+  .lang-item .l-name{color:var(--text); letter-spacing:.05em;}
+  .lang-item .l-bar{width:90px; height:5px; background:#081410; margin-top:6px; border:1px solid var(--line);}
+  .lang-item .l-fill{height:100%; width:0%; background:var(--electric); box-shadow:0 0 8px var(--electric); transition:width 1.2s ease;}
+
+  .goal-text{
+    font-size:.85rem; line-height:1.8; color:var(--text);
+    border-left:2px solid var(--matrix); padding-left:14px; font-style:normal;
+  }
+
+  footer{
+    text-align:center; font-size:.62rem; color:var(--dim);
+    letter-spacing:.15em; margin-top:30px; line-height:2;
+  }
+  footer .blink-dot{color:var(--matrix);}
+
+  @media (max-width:380px){
+    .id-grid{grid-template-columns:1fr;}
+    .lang-row{gap:20px;}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important;}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+<div class="scan-overlay"></div>
+<div class="vignette"></div>
+<div class="glitch-flash" id="flash"></div>
+
+<!-- ===== GATE ===== -->
+<div id="gate">
+  <div class="boot-log" id="bootLog"></div>
+  <div class="gate-title mono-display" id="gateTitle">P.R. THIRUMOORTHI</div>
+  <div class="gate-sub" id="gateSub">SECURE PROFILE // AUTHENTICATION REQUIRED</div>
+  <button id="enter-btn">TAP TO ENTER</button>
+  <div class="gate-hint" id="gateHint">TOUCH SCREEN TO DECRYPT FILE</div>
+</div>
+
+<!-- ===== MAIN ===== -->
+<div id="main">
+  <div class="topbar">
+    <span class="live">SESSION ACTIVE</span>
+    <span>NODE: TAMIL_NADU_IN</span>
+  </div>
+
+  <section class="card id-card">
+    <span class="tag">ID_001</span>
+    <div class="id-top">
+      <div class="avatar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#00ff9d" stroke-width="1.4">
+          <path d="M12 2 3 7v6c0 5 4 8 9 9 5-1 9-4 9-9V7l-9-5Z"/>
+          <path d="M8 12l3 3 5-6" stroke="#2fd8ff"/>
+        </svg>
+      </div>
+      <div>
+        <div class="id-name">P. R. THIRUMOORTHI</div>
+        <div class="id-role">STUDENT :: COMPUTERS &amp; NETWORKING</div>
+      </div>
+    </div>
+    <div class="id-grid">
+      <div><span>DATE OF BIRTH</span>23 July 2009</div>
+      <div><span>NATIONALITY</span>Indian</div>
+      <div><span>BLOOD GROUP</span>B+</div>
+      <div><span>LOCATION</span>Tamil Nadu, India</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="tag">LOG_002</span>
+    <h2>about_me.txt</h2>
+    <p class="about-text">I am a student with a strong interest in <span class="k">computers</span>, <span class="k">networking</span>, <span class="k">optical fiber technology</span>, and <span class="k">cybersecurity</span>. I enjoy learning new technologies and improving my technical knowledge.</p>
+  </section>
+
+  <section class="card">
+    <span class="tag">EDU_003</span>
+    <h2>education</h2>
+    <ul class="edu-list">
+      <li>Higher Secondary Education (12th Standard)</li>
+      <li>Interested in pursuing courses related to:</li>
+    </ul>
+    <div class="subtags">
+      <span>Cyber Security</span>
+      <span>Information Technology</span>
+      <span>Ethical Hacking</span>
+      <span>Networking</span>
+    </div>
+
+    <div style="margin-top:20px;">
+      <div class="mark-row">
+        <div class="mark-label"><span>SEC_10 // GRADE 10</span><b>357 / 500</b></div>
+        <div class="mark-bar"><div class="mark-fill" data-pct="71.4"></div></div>
+      </div>
+      <div class="mark-row">
+        <div class="mark-label"><span>SEC_11 // GRADE 11</span><b>278 / 500</b></div>
+        <div class="mark-bar"><div class="mark-fill" data-pct="55.6"></div></div>
+      </div>
+      <div class="mark-row">
+        <div class="mark-label"><span>SEC_12 // GRADE 12</span><b>355 / 500</b></div>
+        <div class="mark-bar"><div class="mark-fill" data-pct="71.0"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="tag">SYS_004</span>
+    <h2>skills</h2>
+    <div class="skill-grid">
+      <div class="skill-chip">Basic Computer Knowledge</div>
+      <div class="skill-chip">Optical Fiber Basics</div>
+      <div class="skill-chip">USB &amp; Display Connectors</div>
+      <div class="skill-chip">Networking Fundamentals</div>
+      <div class="skill-chip">Basic Troubleshooting</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="tag">NET_005</span>
+    <h2>languages</h2>
+    <div class="lang-row">
+      <div class="lang-item">
+        <div class="l-name">Tamil</div>
+        <div class="l-bar"><div class="l-fill" data-pct="100"></div></div>
+      </div>
+      <div class="lang-item">
+        <div class="l-name">English</div>
+        <div class="l-bar"><div class="l-fill" data-pct="80"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <span class="tag">OBJ_006</span>
+    <h2>career_goal</h2>
+    <p class="goal-text">To build a successful career in the IT and Cyber Security field and continuously develop my technical skills.</p>
+  </section>
+
+  <footer>
+    <span class="blink-dot">●</span> END OF FILE &nbsp;//&nbsp; CONNECTION SECURE<br>
+    © P.R. THIRUMOORTHI — ALL RIGHTS RESERVED
+  </footer>
+</div>
+
+<script>
+/* ================= BACKGROUND ELECTRIC ANIMATION ================= */
+const canvas = document.getElementById('bg-canvas');
+const ctx = canvas.getContext('2d');
+let W,H;
+function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; }
+resize();
+window.addEventListener('resize', resize);
+
+// Circuit node grid
+const nodes = [];
+const NODE_COUNT = 42;
+for(let i=0;i<NODE_COUNT;i++){
+  nodes.push({
+    x: Math.random()*W,
+    y: Math.random()*H,
+    vx: (Math.random()-0.5)*0.25,
+    vy: (Math.random()-0.5)*0.25,
+    r: Math.random()*1.6+0.6
+  });
+}
+
+// Traveling energy bolts along random paths
+let bolts = [];
+function spawnBolt(){
+  const startX = Math.random()*W;
+  const segs = [];
+  let x = startX, y = -20;
+  const segCount = 6 + Math.floor(Math.random()*5);
+  for(let i=0;i<segCount;i++){
+    x += (Math.random()-0.5)*90;
+    y += H/segCount + (Math.random()-0.5)*20;
+    segs.push({x,y});
+  }
+  bolts.push({segs, life:0, maxLife: 26 + Math.random()*14, alpha: 0.9, hue: Math.random()>0.75 ? '#2fd8ff' : '#00ff9d'});
+}
+setInterval(spawnBolt, 2200);
+spawnBolt();
+
+function drawBolt(b){
+  ctx.save();
+  ctx.strokeStyle = b.hue;
+  ctx.lineWidth = 1.4;
+  ctx.shadowColor = b.hue;
+  ctx.shadowBlur = 12;
+  ctx.globalAlpha = Math.max(0, 1 - b.life/b.maxLife) * b.alpha;
+  ctx.beginPath();
+  ctx.moveTo(b.segs[0].x, 0);
+  b.segs.forEach(p=>ctx.lineTo(p.x,p.y));
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGrid(){
+  ctx.save();
+  ctx.strokeStyle = 'rgba(0,255,157,0.05)';
+  ctx.lineWidth = 1;
+  const gap = 46;
+  for(let x=0;x<W;x+=gap){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for(let y=0;y<H;y+=gap){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  ctx.restore();
+}
+
+function step(){
+  ctx.clearRect(0,0,W,H);
+  drawGrid();
+
+  // nodes + connecting lines
+  for(let i=0;i<nodes.length;i++){
+    const n = nodes[i];
+    n.x += n.vx; n.y += n.vy;
+    if(n.x<0||n.x>W) n.vx*=-1;
+    if(n.y<0||n.y>H) n.vy*=-1;
+  }
+  ctx.save();
+  for(let i=0;i<nodes.length;i++){
+    for(let j=i+1;j<nodes.length;j++){
+      const a=nodes[i], b=nodes[j];
+      const d = Math.hypot(a.x-b.x, a.y-b.y);
+      if(d<130){
+        ctx.strokeStyle = `rgba(0,255,157,${(1-d/130)*0.16})`;
+        ctx.lineWidth=1;
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      }
+    }
+  }
+  nodes.forEach(n=>{
+    ctx.fillStyle='rgba(0,255,157,0.6)';
+    ctx.beginPath(); ctx.arc(n.x,n.y,n.r,0,Math.PI*2); ctx.fill();
+  });
+  ctx.restore();
+
+  bolts.forEach(b=>{ b.life++; drawBolt(b); });
+  bolts = bolts.filter(b=>b.life<b.maxLife);
+
+  requestAnimationFrame(step);
+}
+step();
+
+/* ================= GATE BOOT SEQUENCE ================= */
+const bootLines = [
+  'INITIALIZING SECURE SHELL...',
+  'LOADING PROFILE MODULE // P.R.THIRUMOORTHI',
+  'VERIFYING CREDENTIALS........ OK',
+  'DECRYPTING PERSONNEL FILE.... OK',
+  'ESTABLISHING CONNECTION...... OK',
+  'AWAITING USER INPUT'
+];
+const bootLog = document.getElementById('bootLog');
+let li = 0;
+function typeLine(){
+  if(li >= bootLines.length){
+    document.getElementById('gateTitle').classList.add('show-in');
+    document.getElementById('gateSub').classList.add('show-in');
+    document.getElementById('gateHint').classList.add('show-in');
+    const btn = document.getElementById('enter-btn');
+    btn.classList.add('ready');
+    return;
+  }
+  const line = bootLines[li];
+  let ci = 0;
+  const rowSpan = document.createElement('div');
+  bootLog.appendChild(rowSpan);
+  const interval = setInterval(()=>{
+    rowSpan.innerHTML = '<span>&gt;</span> ' + line.slice(0,ci) + '<span class="boot-cursor"></span>';
+    ci++;
+    if(ci>line.length){
+      clearInterval(interval);
+      rowSpan.innerHTML = '<span>&gt;</span> ' + line;
+      li++;
+      setTimeout(typeLine, 160);
+    }
+  }, 18);
+}
+setTimeout(typeLine, 400);
+
+/* ================= ENTER TRANSITION ================= */
+const gate = document.getElementById('gate');
+const flash = document.getElementById('flash');
+document.getElementById('enter-btn').addEventListener('click', ()=>{
+  gate.classList.add('glitching');
+  flash.style.transition = 'opacity 60ms';
+  let flashes = 0;
+  const fInterval = setInterval(()=>{
+    flash.style.opacity = flash.style.opacity == '0.85' ? '0' : '0.85';
+    flashes++;
+    if(flashes>5){
+      clearInterval(fInterval);
+      flash.style.opacity = 0;
+      gate.classList.add('hidden');
+      revealCards();
+    }
+  }, 55);
+});
+
+/* ================= SCROLL REVEAL 3D CARDS ================= */
+function revealCards(){
+  document.body.style.overflowY = 'auto';
+  const cards = document.querySelectorAll('.card');
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting){
+        e.target.classList.add('in-view');
+        e.target.querySelectorAll('.mark-fill,.l-fill').forEach(el=>{
+          el.style.width = el.dataset.pct + '%';
+        });
+      }
+    });
+  }, {threshold:0.2});
+  cards.forEach(c=>io.observe(c));
+  // reveal first card immediately in case it's already in view
+  setTimeout(()=>{ window.dispatchEvent(new Event('scroll')); }, 50);
+}
+
+/* ================= SUBTLE 3D TILT ON TOUCH/MOUSE ================= */
+document.addEventListener('pointermove', (e)=>{
+  const cards = document.querySelectorAll('.card.in-view');
+  const cx = window.innerWidth/2, cy = window.innerHeight/2;
+  const dx = (e.clientX - cx)/cx, dy = (e.clientY - cy)/cy;
+  cards.forEach(c=>{
+    c.style.transform = `rotateY(${dx*3}deg) rotateX(${-dy*2}deg)`;
+  });
+});
+</script>
+</body>
+</html>
